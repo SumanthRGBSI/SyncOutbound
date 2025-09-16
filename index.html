@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unified PPAP Sync Prototype</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .loader {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #93c5fd; /* light blue */
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* --- Timeline Styles --- */
+        .timeline-container {
+            position: relative;
+        }
+        .timeline-container::before {
+            content: '';
+            position: absolute;
+            left: 7px;
+            top: 0.5rem;
+            bottom: 0.5rem;
+            width: 2px;
+            background-color: #e5e7eb;
+        }
+        .timeline-item:last-child {
+            padding-bottom: 0;
+        }
+        .child-timeline-item::before {
+             content: '';
+             position: absolute;
+             left: -1.25rem;
+             top: 0.75rem;
+             width: 0.75rem;
+             height: 2px;
+             background-color: #e5e7eb;
+        }
+        /* --- Callout Styles --- */
+        .callout {
+            position: absolute;
+            background-color: #1f2937; /* gray-800 */
+            color: white;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            width: 280px;
+            z-index: 10;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            pointer-events: none;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
+        }
+        .callout.visible {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        .callout::after {
+            content: '';
+            position: absolute;
+            border-width: 8px;
+            border-style: solid;
+        }
+        .callout-sync::after {
+            top: 100%;
+            right: 1rem;
+            border-color: #1f2937 transparent transparent transparent;
+        }
+        /* --- View Switcher --- */
+        .view-switcher button.active {
+            background-color: #3b82f6; /* blue-500 */
+            color: white;
+        }
+        .view-switcher button {
+            background-color: #e5e7eb; /* gray-200 */
+            color: #374151; /* gray-700 */
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-lg">
+        <div class="bg-white p-6 rounded-lg shadow-md">
+            <!-- View Switcher -->
+            <div class="view-switcher flex justify-center mb-5 rounded-lg p-1 bg-gray-200">
+                <button id="show-stand-alone" class="w-full py-2 px-4 rounded-md text-sm font-semibold transition-colors active">Stand-Alone</button>
+                <button id="show-part-family" class="w-full py-2 px-4 rounded-md text-sm font-semibold transition-colors">Part Family</button>
+            </div>
+
+            <!-- Main Content Area -->
+            <div id="prototype-content">
+                <div class="flex justify-between items-center mb-4">
+                    <h1 id="prototype-title" class="text-xl font-bold text-gray-900">Stand-Alone PPAP Sync</h1>
+                    <div class="relative flex items-center">
+                        <div class="flex rounded-lg shadow-sm">
+                            <button id="sync-btn" class="flex items-center justify-center p-3 w-12 h-12 bg-blue-600 text-white rounded-l-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition duration-300">
+                                <div id="sync-icon-container">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="23 4 23 10 17 10"></polyline>
+                                        <polyline points="1 20 1 14 7 14"></polyline>
+                                        <path d="M20.49 9A9 9 0 0 0 5.64 5.64M3.51 15A9 9 0 0 0 18.36 18.36"></path>
+                                    </svg>
+                                </div>
+                            </button>
+                            <button id="toggle-history-btn" class="px-3 flex items-center justify-center bg-blue-700 text-white rounded-r-lg hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition duration-300">
+                                <svg id="chevron-icon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                        </div>
+                        <button id="help-btn" class="ml-4 text-gray-400 hover:text-blue-600 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </button>
+                        <!-- Callout -->
+                        <div id="sync-callout" class="callout callout-sync bottom-full right-0 mb-3">
+                             <!-- Callout content will be inserted by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Vertical Timeline History -->
+                <div id="history-container" class="hidden mt-4 transition-all duration-500">
+                     <div id="history-timeline-container" class="timeline-container">
+                        <!-- Timeline items will be injected here by JS -->
+                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- UNIFIED STATE MANAGEMENT ---
+            const state = {
+                currentView: 'standAlone', // 'standAlone' or 'partFamily'
+                areCalloutsVisible: false,
+                isHistoryVisible: false,
+                currentUser: 'user_current',
+                
+                standAlone: {
+                    record: { id: 'PPAP_SINGLE_001', isSyncing: false },
+                    history: [{ id: 'sync_' + Date.now(), recordId: 'PPAP_SINGLE_001', timestamp: '2025-09-15T10:30:00Z', userId: 'user_abc', status: 'Success', outboundType: 'Information & Weight', errorDetails: '' }, { id: 'sync_' + (Date.now() - 100000), recordId: 'PPAP_SINGLE_001', timestamp: '2025-09-14T18:00:00Z', userId: 'user_abc', status: 'Failed', outboundType: 'Information', errorDetails: 'Connection timed out' }],
+                },
+                partFamily: {
+                    record: { id: 'PPAP_FAMILY_001', children: ['CHILD_001', 'CHILD_002', 'CHILD_003', 'CHILD_004'], isSyncing: false },
+                    history: [{ batchId: 'batch_' + Date.now(), recordId: 'PPAP_FAMILY_001', timestamp: '2025-09-15T12:00:00Z', userId: 'user_xyz', status: 'Partial Success', children: [{ childId: 'CHILD_001', outboundType: 'Information', status: 'Success', errorDetails: '' }, { childId: 'CHILD_002', outboundType: 'Weight', status: 'Failed', errorDetails: 'Network timeout' }, { childId: 'CHILD_003', outboundType: 'Information', status: 'Success', errorDetails: '' }, { childId: 'CHILD_004', outboundType: 'Information', status: 'Success', errorDetails: '' }] }],
+                }
+            };
+
+            const elements = {
+                syncBtn: document.getElementById('sync-btn'),
+                syncIconContainer: document.getElementById('sync-icon-container'),
+                toggleHistoryBtn: document.getElementById('toggle-history-btn'),
+                chevronIcon: document.getElementById('chevron-icon'),
+                historyContainer: document.getElementById('history-container'),
+                historyTimeline: document.getElementById('history-timeline-container'),
+                helpBtn: document.getElementById('help-btn'),
+                syncCallout: document.getElementById('sync-callout'),
+                showStandAloneBtn: document.getElementById('show-stand-alone'),
+                showPartFamilyBtn: document.getElementById('show-part-family'),
+                prototypeTitle: document.getElementById('prototype-title'),
+            };
+
+            const calloutContent = {
+                standAlone: `<h4 class="font-bold text-base mb-2 text-blue-300">Sync Button Logic</h4><p class="text-sm text-gray-200">For a <strong>Stand-Alone PPAP</strong>, this triggers a sync if the PSW/SSW status is Approved, Interim Approved, or Rejected.</p><p class="text-sm mt-2 p-2 bg-gray-700 rounded-md"><strong>Data Sent:</strong> Outbound data (Information & Weight) is sent for this specific PPAP record.</p>`,
+                partFamily: `<h4 class="font-bold text-base mb-2 text-blue-300">Sync Button Logic</h4><p class="text-sm text-gray-200">For a <strong>Part Family</strong>, this triggers a sync for all child parts if their PSW/SSW status is Approved, Interim Approved, or Rejected.</p><p class="text-sm mt-2 p-2 bg-gray-700 rounded-md"><strong>Key Rule:</strong> Outbound data is sent <strong class="text-yellow-300">only for the children</strong>, not the parent record.</p>`,
+            };
+            
+            // --- SIMULATION LOGIC ---
+            function simulateStandAloneSync() {
+                return new Promise(resolve => {
+                    setTimeout(() => {
+                        const success = Math.random() > 0.3;
+                        const outboundType = (Math.random() > 0.5) ? 'Information & Weight' : 'Information';
+                        resolve({ status: success ? 'Success' : 'Failed', outboundType, errorDetails: success ? '' : 'API endpoint unreachable' });
+                    }, 500 + Math.random() * 1000);
+                });
+            }
+
+            function simulateFamilySync() {
+                const childPromises = state.partFamily.record.children.map(childId => 
+                    new Promise(resolve => {
+                        setTimeout(() => {
+                            const success = Math.random() > 0.3;
+                            const outboundType = (Math.random() > 0.5) ? 'Information & Weight' : 'Information';
+                            resolve({ childId, outboundType, status: success ? 'Success' : 'Failed', errorDetails: success ? '' : 'API endpoint unreachable' });
+                        }, 500 + Math.random() * 1000);
+                    })
+                );
+                return Promise.all(childPromises);
+            }
+
+            // --- RENDER FUNCTIONS ---
+            function getStatusInfo(status) {
+                switch(status) {
+                    case 'Success': return { dot: 'bg-green-500', text: 'text-green-600' };
+                    case 'Partial Success': return { dot: 'bg-yellow-500', text: 'text-yellow-600' };
+                    case 'Failed': return { dot: 'bg-red-500', text: 'text-red-600' };
+                    default: return { dot: 'bg-gray-400', text: 'text-gray-500' };
+                }
+            }
+
+            function renderStandAloneHistory() {
+                const history = state.standAlone.history;
+                if (history.length === 0) {
+                    elements.historyTimeline.innerHTML = `<p class="text-center text-gray-500 text-sm">No history found.</p>`;
+                    return;
+                }
+                elements.historyTimeline.innerHTML = history.map(item => {
+                    const statusInfo = getStatusInfo(item.status);
+                    return `<div class="timeline-item relative pl-8 pb-8" id="${item.id}"><div class="absolute w-4 h-4 ${statusInfo.dot} rounded-full mt-1.5 -left-[7px] border-4 border-white box-content"></div><div class="timeline-content"><p class="text-sm font-semibold text-gray-800">${item.outboundType} Outbound<span class="font-medium ${statusInfo.text}">(${item.status})</span></p>${item.errorDetails ? `<p class="text-xs text-red-500 mt-1">Details: ${item.errorDetails}</p>` : ''}<div class="text-xs text-gray-400 mt-1"><span>On: ${new Date(item.timestamp).toLocaleString()}</span> | <span>By: ${item.userId}</span></div></div></div>`;
+                }).join('');
+            }
+            
+            function renderPartFamilyHistory() {
+                 const history = state.partFamily.history;
+                 if (history.length === 0) {
+                    elements.historyTimeline.innerHTML = `<p class="text-center text-gray-500 text-sm">No history found.</p>`;
+                    return;
+                }
+                elements.historyTimeline.innerHTML = history.map(batch => {
+                    const parentStatusInfo = getStatusInfo(batch.status);
+                    const successCount = batch.children.filter(c => c.status === 'Success').length;
+                    const totalCount = batch.children.length;
+                    const childrenHtml = batch.children.map(child => {
+                         const childStatusInfo = getStatusInfo(child.status);
+                         return `<div class="child-timeline-item relative pl-8 pb-4"><div class="absolute w-3 h-3 ${childStatusInfo.dot} rounded-full mt-2 -left-[5px] border-2 border-white box-content"></div><p class="text-sm text-gray-600">Child: <span class="font-semibold text-gray-800">${child.childId}</span><span class="font-medium ${childStatusInfo.text}">(${child.status})</span></p><p class="text-xs text-gray-500">${child.outboundType} Outbound</p>${child.errorDetails ? `<p class="text-xs text-red-500 mt-1">Details: ${child.errorDetails}</p>` : ''}</div>`;
+                    }).join('');
+                    
+                    return `<div class="timeline-item relative pl-8 pb-8" id="${batch.batchId}"><div class="absolute w-4 h-4 ${parentStatusInfo.dot} rounded-full mt-1.5 -left-[7px] border-4 border-white box-content"></div><div class="timeline-content cursor-pointer"><div class="flex justify-between items-start"><div><p class="text-sm font-semibold text-gray-800">Part Family Sync<span class="font-semibold ${parentStatusInfo.text}">(${batch.status})</span></p><p class="text-xs text-gray-500">${successCount} of ${totalCount} children synced.</p></div><svg class="h-5 w-5 text-gray-400 chevron-details" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg></div><div class="text-xs text-gray-400 mt-1"><span>On: ${new Date(batch.timestamp).toLocaleString()}</span> | <span>By: ${batch.userId}</span></div></div><div class="child-details hidden mt-4 pl-5 border-l-2 border-gray-200 ml-1">${childrenHtml}</div></div>`;
+                }).join('');
+            }
+
+            function render() {
+                const isStandAlone = state.currentView === 'standAlone';
+                const currentRecord = isStandAlone ? state.standAlone.record : state.partFamily.record;
+                
+                // Update Title
+                elements.prototypeTitle.textContent = isStandAlone ? 'Stand-Alone PPAP Sync' : 'Part Family PPAP Sync';
+                
+                // Update Sync Button State
+                if (currentRecord.isSyncing) {
+                    elements.syncBtn.disabled = true;
+                    elements.syncBtn.classList.add('cursor-not-allowed', 'opacity-75');
+                    elements.syncIconContainer.innerHTML = '<div class="loader"></div>';
+                } else {
+                    elements.syncBtn.disabled = false;
+                    elements.syncBtn.classList.remove('cursor-not-allowed', 'opacity-75');
+                    elements.syncIconContainer.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64M3.51 15A9 9 0 0 0 18.36 18.36"></path></svg>`;
+                }
+                
+                // Update History
+                if (isStandAlone) renderStandAloneHistory();
+                else renderPartFamilyHistory();
+
+                // Update Callouts
+                elements.syncCallout.innerHTML = calloutContent[state.currentView];
+                elements.syncCallout.classList.toggle('visible', state.areCalloutsVisible);
+
+                // Update View Switcher
+                elements.showStandAloneBtn.classList.toggle('active', isStandAlone);
+                elements.showPartFamilyBtn.classList.toggle('active', !isStandAlone);
+            }
+
+            // --- EVENT HANDLERS ---
+            async function handleSync() {
+                const isStandAlone = state.currentView === 'standAlone';
+                const currentRecord = isStandAlone ? state.standAlone.record : state.partFamily.record;
+                
+                if (currentRecord.isSyncing) return;
+                currentRecord.isSyncing = true;
+                render();
+                
+                if (isStandAlone) {
+                    const result = await simulateStandAloneSync();
+                    state.standAlone.history.unshift({ id: 'sync_' + Date.now(), recordId: currentRecord.id, timestamp: new Date().toISOString(), userId: state.currentUser, ...result });
+                } else {
+                    const results = await simulateFamilySync();
+                    const successCount = results.filter(c => c.status === 'Success').length;
+                    let aggregatedStatus = 'Failed';
+                    if (successCount === results.length) aggregatedStatus = 'Success';
+                    else if (successCount > 0) aggregatedStatus = 'Partial Success';
+                    state.partFamily.history.unshift({ batchId: 'batch_' + Date.now(), recordId: currentRecord.id, timestamp: new Date().toISOString(), status: aggregatedStatus, userId: state.currentUser, children: results });
+                }
+                
+                currentRecord.isSyncing = false;
+                render();
+            }
+
+            function handleViewChange(view) {
+                state.currentView = view;
+                // Close history and callouts on view change for a cleaner experience
+                state.isHistoryVisible = false;
+                elements.historyContainer.classList.add('hidden');
+                elements.chevronIcon.classList.remove('rotate-180');
+                state.areCalloutsVisible = false;
+                render();
+            }
+
+            function toggleHistoryView() {
+                state.isHistoryVisible = !state.isHistoryVisible;
+                elements.historyContainer.classList.toggle('hidden', !state.isHistoryVisible);
+                elements.chevronIcon.classList.toggle('rotate-180', state.isHistoryVisible);
+            }
+
+            function handleHistoryClick(e) {
+                if(state.currentView !== 'partFamily') return;
+                const timelineItem = e.target.closest('.timeline-item');
+                if (!timelineItem) return;
+                const details = timelineItem.querySelector('.child-details');
+                const chevron = timelineItem.querySelector('.chevron-details');
+                if (details) {
+                    details.classList.toggle('hidden');
+                    chevron.classList.toggle('rotate-180');
+                }
+            }
+
+            elements.syncBtn.addEventListener('click', handleSync);
+            elements.toggleHistoryBtn.addEventListener('click', toggleHistoryView);
+            elements.helpBtn.addEventListener('click', () => {
+                state.areCalloutsVisible = !state.areCalloutsVisible;
+                render();
+            });
+            elements.showStandAloneBtn.addEventListener('click', () => handleViewChange('standAlone'));
+            elements.showPartFamilyBtn.addEventListener('click', () => handleViewChange('partFamily'));
+            elements.historyTimeline.addEventListener('click', handleHistoryClick);
+            
+            // --- INITIAL RENDER ---
+            render();
+        });
+    </script>
+</body>
+</html>
+
